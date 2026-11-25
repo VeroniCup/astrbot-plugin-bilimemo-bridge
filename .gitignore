@@ -1,0 +1,7 @@
+__pycache__/
+*.py[cod]
+.DS_Store
+sync_state.json
+sync_state.tmp
+.env
+.env.*

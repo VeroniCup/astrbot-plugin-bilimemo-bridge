@@ -9,6 +9,7 @@ import tempfile
 import types
 import unittest
 from pathlib import Path
+from unittest.mock import AsyncMock, patch
 
 from test_bridge_core import BASE
 
@@ -64,6 +65,9 @@ class _Event:
     def is_admin(self):
         return True
 
+    def plain_result(self, text):
+        return text
+
 
 class _MemoryAPI:
     def get_recent_memories(self, **kwargs):
@@ -93,7 +97,8 @@ class _Context:
         self.bili = _BiliBot()
 
     def get_registered_star(self, name):
-        return {bridge.BILIBOT: self.bili, bridge.MNEMOSYNE: self.memo}.get(name)
+        instance = {bridge.BILIBOT: self.bili, bridge.MNEMOSYNE: self.memo}.get(name)
+        return types.SimpleNamespace(star_cls=instance, activated=True) if instance else None
 
 
 class OfflineIntegrationTests(unittest.IsolatedAsyncioTestCase):
@@ -141,6 +146,133 @@ class OfflineIntegrationTests(unittest.IsolatedAsyncioTestCase):
         self.config["owner_qq_umo"] = ""
         response = await self.instance._sync(_Event())
         self.assertIn("权限不足", response)
+
+    async def test_disabled_plugin_is_not_called(self):
+        self.context.get_registered_star = lambda name: types.SimpleNamespace(
+            star_cls=self.context.bili, activated=False)
+        with self.assertRaisesRegex(RuntimeError, "启用"):
+            await self.instance._sync(_Event())
+        self.assertEqual(self.context.memo.saved, [])
+
+    async def test_non_admin_is_refused(self):
+        event = _Event()
+        event.is_admin = lambda: False
+        self.config["dry_run"] = False
+        self.assertIn("权限不足", await self.instance._sync(event))
+        self.assertEqual(self.context.memo.saved, [])
+
+    async def test_auto_sync_first_chat_then_interval_then_dedupe(self):
+        self.config["dry_run"] = False
+        with patch.object(bridge.time, "monotonic", return_value=10):
+            await self.instance.automatic_sync(_Event(), None)
+        self.assertEqual(len(self.context.memo.saved), 1)
+        with patch.object(bridge.time, "monotonic", return_value=11), patch.object(
+            self.instance, "_sync", new_callable=AsyncMock
+        ) as sync:
+            await self.instance.automatic_sync(_Event(), None)
+            sync.assert_not_awaited()
+        with patch.object(bridge.time, "monotonic", return_value=3610):
+            await self.instance.automatic_sync(_Event(), None)
+        self.assertEqual(len(self.context.memo.saved), 1)
+
+    async def test_auto_sync_skips_commands_disabled_and_preview_does_not_write(self):
+        event = _Event()
+        event.message_str = "/bilimemo sync"
+        with patch.object(self.instance, "_sync", new_callable=AsyncMock) as sync:
+            await self.instance.automatic_sync(event, None)
+            self.config["auto_on_chat"] = False
+            await self.instance.automatic_sync(_Event(), None)
+            sync.assert_not_awaited()
+        self.config["auto_on_chat"] = True
+        await self.instance.automatic_sync(_Event(), None)
+        self.assertEqual(self.context.memo.saved, [])
+
+    async def test_unknown_and_exception_stay_uncertain_after_restart(self):
+        self.config["dry_run"] = False
+        for reply in ("未知返回", RuntimeError("connection lost")):
+            with self.subTest(reply=reply):
+                self.instance._state = {"version": 1, "records": {}}
+                writer = AsyncMock(return_value=reply) if isinstance(reply, str) else AsyncMock(side_effect=reply)
+                self.context.memo.remember_memory_tool = writer
+                await self.instance._sync(_Event())
+                self.assertEqual(next(iter(self.instance._state["records"].values()))["status"], "uncertain")
+                restarted = bridge.BiliMemoBridge(self.context, self.config)
+                await restarted._sync(_Event())
+                self.assertEqual(writer.await_count, 1)
+
+    async def test_explicit_failure_can_retry(self):
+        self.config["dry_run"] = False
+        self.context.memo.remember_memory_tool = AsyncMock(
+            side_effect=["长期记忆写入失败，请检查插件日志。", "已写入长期记忆。"])
+        await self.instance._sync(_Event())
+        self.assertEqual(next(iter(self.instance._state["records"].values()))["status"], "failed")
+        await self.instance._sync(_Event())
+        self.assertEqual(next(iter(self.instance._state["records"].values()))["status"], "done")
+
+    async def test_malformed_state_blocks_writes(self):
+        for records in ({"key": {}}, {"key": "bad"}, {"key": {"status": "other"}}, {"key": {"status": []}}):
+            with self.subTest(records=records):
+                self.instance._state_file.write_text(bridge.json.dumps({"version": 1, "records": records}))
+                restarted = bridge.BiliMemoBridge(self.context, self.config)
+                self.assertIn("安全暂停", await restarted._sync(_Event()))
+        self.assertEqual(self.context.memo.saved, [])
+
+    async def test_no_write_when_prewrite_state_cannot_persist(self):
+        self.config["dry_run"] = False
+        with patch.object(self.instance, "_save_state", side_effect=OSError("disk full")):
+            with self.assertRaises(OSError):
+                await self.instance._sync(_Event())
+        self.assertEqual(self.context.memo.saved, [])
+
+    async def test_auto_writes_one_record_per_interval(self):
+        self.config["dry_run"] = False
+        second = {**BASE, "text": BASE["text"].replace("英国乡村Vlog", "另一部视频")}
+        self.context.bili.memory_api = types.SimpleNamespace(get_recent_memories=lambda **kwargs: [BASE, second])
+        with patch.object(bridge.time, "monotonic", return_value=10):
+            await self.instance.automatic_sync(_Event(), None)
+        self.assertEqual(len(self.context.memo.saved), 1)
+        with patch.object(bridge.time, "monotonic", return_value=3610):
+            await self.instance.automatic_sync(_Event(), None)
+        self.assertEqual(len(self.context.memo.saved), 2)
+
+    async def test_concurrent_sync_does_not_duplicate_and_premarks_on_disk(self):
+        self.config["dry_run"] = False
+        started, finish = asyncio.Event(), asyncio.Event()
+
+        async def writer(event, content):
+            state = bridge.json.loads(self.instance._state_file.read_text())
+            self.assertEqual(next(iter(state["records"].values()))["status"], "uncertain")
+            started.set()
+            await finish.wait()
+            return "已写入长期记忆。"
+
+        self.context.memo.remember_memory_tool = AsyncMock(side_effect=writer)
+        first = asyncio.create_task(self.instance._sync(_Event()))
+        try:
+            await asyncio.wait_for(started.wait(), timeout=2)
+            self.assertIn("正在运行", await self.instance._sync(_Event()))
+        finally:
+            finish.set()
+            await first
+        self.assertEqual(self.context.memo.remember_memory_tool.await_count, 1)
+
+    async def test_uncertain_requires_explicit_retry(self):
+        self.config["dry_run"] = False
+        writer = AsyncMock(side_effect=["未知结果", "已写入长期记忆。"])
+        self.context.memo.remember_memory_tool = writer
+        await self.instance._sync(_Event())
+        key = next(iter(self.instance._state["records"]))
+        await self.instance._sync(_Event())
+        self.assertEqual(writer.await_count, 1)
+        replies = [text async for text in self.instance.retry(_Event(), key)]
+        self.assertIn("已允许", replies[0])
+        await self.instance._sync(_Event())
+        self.assertEqual(writer.await_count, 2)
+
+    async def test_missing_plugin_instance_blocks_sync(self):
+        self.context.get_registered_star = lambda name: types.SimpleNamespace(star_cls=None, activated=True)
+        with self.assertRaisesRegex(RuntimeError, "启用"):
+            await self.instance._sync(_Event())
 
 
 if __name__ == "__main__":

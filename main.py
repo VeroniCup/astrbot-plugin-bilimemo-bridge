@@ -30,7 +30,7 @@ class BiliMemoBridge(Star):
         self.context = context
         self.config = config
         self._lock = asyncio.Lock()
-        self._last_auto_check = 0.0
+        self._last_auto_check = None
         try:
             base = Path(StarTools.get_data_dir())
         except Exception:
@@ -44,7 +44,9 @@ class BiliMemoBridge(Star):
             return {"version": 1, "records": {}}
         try:
             data = json.loads(self._state_file.read_text(encoding="utf-8"))
-            if data.get("version") == 1 and isinstance(data.get("records"), dict):
+            if (data.get("version") == 1 and isinstance(data.get("records"), dict)
+                    and all(isinstance(row, dict) and row.get("status") in ("done", "failed", "uncertain")
+                            for row in data["records"].values())):
                 return data
         except (OSError, ValueError, AttributeError) as exc:
             logger.error(f"[BiliMemo] 状态文件读取失败，已停止自动写入以防重复：{exc}")
@@ -87,8 +89,13 @@ class BiliMemoBridge(Star):
         get = getattr(self.context, "get_registered_star", None)
         if not callable(get):
             raise RuntimeError("AstrBot 未提供 get_registered_star，桥接不能访问已安装插件")
-        bili = get(BILIBOT)
-        memo = get(MNEMOSYNE)
+        bili_meta = get(BILIBOT)
+        memo_meta = get(MNEMOSYNE)
+        if (bili_meta is None or memo_meta is None
+                or not bili_meta.activated or not memo_meta.activated):
+            raise RuntimeError("请确保 BiliBot 与 Mnemosyne 已启用并正常加载")
+        bili = bili_meta.star_cls
+        memo = memo_meta.star_cls
         if bili is None or memo is None:
             raise RuntimeError("请确保 BiliBot 与 Mnemosyne 已启用并正常加载")
         api = getattr(bili, "memory_api", None)
@@ -185,7 +192,8 @@ class BiliMemoBridge(Star):
         except Exception as exc:
             integration = str(exc)
         yield event.plain_result(
-            f"BiliMemo v0.1.0｜{integration}\n"
+            f"BiliMemo v0.1.1｜{integration}\n"
+            f"状态文件：{'损坏或版本未知，同步已暂停' if self._state.get('blocked') else '正常'}\n"
             f"预览模式：{'是' if self.config.get('dry_run', True) else '否'}；"
             f"聊天自动同步：{'开启' if self.config.get('auto_on_chat', True) else '关闭'}\n"
             f"已同步：{counts['done']}；失败可重试：{counts['failed']}；"
@@ -244,7 +252,7 @@ class BiliMemoBridge(Star):
             return
         now = time.monotonic()
         min_wait = 60 * self._int("auto_interval_minutes", 60, 5, 1440)
-        if now - self._last_auto_check < min_wait:
+        if self._last_auto_check is not None and now - self._last_auto_check < min_wait:
             return
         # Consume interval before starting to avoid busy loops from several LLM hooks.
         self._last_auto_check = now
