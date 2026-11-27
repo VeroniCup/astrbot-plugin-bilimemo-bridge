@@ -65,11 +65,11 @@ python3 -m compileall -q main.py bridge_core.py
 
 ## 仓库与发布
 
-拟用私有仓库：`VeroniCup/astrbot-plugin-bilimemo-bridge`（创建和推送需仓库所有者确认）。
+公开仓库：[VeroniCup/astrbot-plugin-bilimemo-bridge](https://github.com/VeroniCup/astrbot-plugin-bilimemo-bridge)。
 
 本地 Git 的 `v0.1.0` 保留原 ZIP 源码；`v0.1.1` 对应修复版。后续变更通过提交、CHANGELOG 和版本标签记录。v0.1.0 有上述接入缺陷，保留用于溯源，不建议部署。
 
-首次 GitHub Release 拟使用 v0.1.1 草稿，附插件 ZIP 和 SHA256；真实 QQ 验证通过后再正式发布。私有仓库的在线安装与更新依赖 AstrBot 的仓库访问权限，未验证前使用 ZIP 安装。
+首次 GitHub Release 使用 v0.1.1 草稿，附插件 ZIP 和 SHA256；真实 QQ 验证通过后再正式发布。可通过仓库地址安装；首次部署建议使用已核对的 ZIP，并保持预览模式。
 
 ## 真实 QQ 验收（待执行）
 

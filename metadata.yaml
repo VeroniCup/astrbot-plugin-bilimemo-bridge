@@ -4,6 +4,7 @@ short_desc: 将 BiliBot 的公开视频观看经历安全、增量地写入 Mnem
 desc: 仅在主人的真实 QQ 私聊里，通过 BiliBot 公开记忆接口读取视频经历，写入 Mnemosyne 长期记忆。
 version: 0.1.1
 author: community-local
+repo: https://github.com/VeroniCup/astrbot-plugin-bilimemo-bridge
 astrbot_version: ">=4.29.0,<5"
 support_platforms:
   - qq_official
