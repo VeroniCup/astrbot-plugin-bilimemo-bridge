@@ -54,7 +54,9 @@ def _register_astrbot_stubs():
 
 _TEST_DIR = Path(tempfile.mkdtemp(prefix="bilimemo-tests-"))
 _register_astrbot_stubs()
-sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+package = types.ModuleType("astrbot_plugin_bilimemo_bridge")
+package.__path__ = [str(Path(__file__).resolve().parents[1])]
+sys.modules[package.__name__] = package
 bridge = importlib.import_module("astrbot_plugin_bilimemo_bridge.main")
 
 
