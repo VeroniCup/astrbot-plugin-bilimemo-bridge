@@ -80,3 +80,7 @@ python3 -m compileall -q main.py bridge_core.py
 5. 让 BiliBot 保存另一条合格视频经历，在主人正常聊天时触发自动同步，随后验证记忆可召回。自动检查受间隔限制；测试时可设为最短 5 分钟，结束后恢复 60 分钟。
 
 离线测试使用模拟事件和写入接口；它们无法证明真实 Embedding、向量数据库、QQ 路由和记忆召回已经成功。
+
+## 许可证
+
+本项目采用 [MIT License](LICENSE)。
