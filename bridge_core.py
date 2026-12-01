@@ -9,7 +9,8 @@ import re
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
-_TITLE = re.compile(r"《([^》\n]{1,120})》")
+# 标题内可能还有书名号，用后续字段确定标题的外层结尾。
+_TITLE = re.compile(r"《([^\n]{1,240}?)》(?=\s*(?:[（(]UP主\s*[:：]|评分\s*[:：]))")
 _SCORE = re.compile(r"评分\s*[:：]\s*(\d{1,2}(?:\.\d)?)(?:\s*/\s*10)?")
 _MOOD = re.compile(r"心情\s*[:：]\s*([^\s|]{1,25})")
 _REVIEW = re.compile(r"感想\s*[:：]\s*(.*?)(?=\s+内容\s*[:：]|\s+\|\s*兴趣信号\s*[:：]|\s+\|\s*可继续搜索\s*[:：]|\s+\|\s*觉得不错|$)")

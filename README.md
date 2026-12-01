@@ -1,14 +1,14 @@
-# BiliMemo Bridge v0.1.1（AstrBot Desktop）
+# BiliMemo Bridge v0.1.2（AstrBot Desktop）
 
 将 **BiliBot 2.3.3** 已经记录的高质量**公开视频观看体验**，在**主人的真实 QQ 私聊**中写入 **Mnemosyne v2.6.0**，无需直接访问两个插件的 SQLite / 向量数据库，也无需修改任何原插件。
 
-> 首版为谨慎的可测试集成，已通过 19 项离线测试，并对照本机 AstrBot Desktop 4.29.4 源码核验插件解析接口；尚未在真实 QQ 私聊中进行端到端实测。首次运行务必保持 dry_run=true。
+> 2026-12-01 已完成核心 QQ 现场验收，21 项插件离线测试通过。首次安装仍应保持 `dry_run=true`，核对预览后再开启写入。
 
 ## 安装
 
 1. 确认已启用 `astrbot_plugin_bilibili_ai_bot`（能正常看视频）与 `astrbot_plugin_mnemosyne`（QQ 私聊中能调用 `mnemosyne_remember_memory`）。BiliBot 配置中必须启用“保存视频长期记忆”。
-2. 在 AstrBot Desktop 的插件管理界面，通过本 ZIP 安装；如果 ZIP 上传器要求根目录为插件代码，请解压后手动放置 `astrbot_plugin_bilimemo_bridge` 整个目录到 `~/.astrbot/data/plugins/`，退出并重新打开 AstrBot Desktop。不要误动 `data/plugin_data/`。
-3. 在插件配置中，将 `owner_qq_umo` 填为你之前 `/biliUMO` 返回的**完整**三段式 QQ 私聊 UMO。保留 `dry_run=true`。
+2. 在 AstrBot Desktop 的插件管理界面，从仓库安装或上传对应版本 ZIP；如果 ZIP 上传器要求根目录为插件代码，请解压后手动放置 `astrbot_plugin_bilimemo_bridge` 整个目录到 `~/.astrbot/data/plugins/`，退出并重新打开 AstrBot Desktop。不要误动 `data/plugin_data/`。
+3. 在插件配置中，将 `owner_qq_umo` 填为主人私聊中 `/biliUMO` 返回的**完整**三段式 QQ 私聊 UMO。保留 `dry_run=true`，先设 `auto_on_chat=false`。
 4. 确认当前 QQ 用户为 AstrBot 管理员，在此私聊发送 `/bilimemo status`，然后 `/bilimemo preview`。
 5. 核查预览列表确实只有公开 B站视频、日期与真实感想。关闭 `dry_run` 后发送 `/bilimemo sync`。
 6. 在 Mnemosyne 的长期记忆管理页面搜索视频标题，确认真正写入。若写入成功，`auto_on_chat=true` 将在主人以后正常聊天时按间隔增量导入一条新视频记忆。
@@ -54,7 +54,7 @@ python3 -m unittest discover -s tests -v
 python3 -m compileall -q main.py bridge_core.py
 ```
 
-本插件不请求任何新 API Key；数据只在本地两个插件之间流动。请只在合法授权的账号上使用，并定期检查记忆中的第三方隐私内容。
+本插件不需要新增 API Key，写入沿用 Mnemosyne 的 Embedding Provider，记忆文本可能发送到已配置的服务。请在预览时核对第三方隐私内容。
 
 ## v0.1.1 修复
 
@@ -67,19 +67,31 @@ python3 -m compileall -q main.py bridge_core.py
 
 公开仓库：[VeroniCup/astrbot-plugin-bilimemo-bridge](https://github.com/VeroniCup/astrbot-plugin-bilimemo-bridge)。
 
-本地 Git 的 `v0.1.0` 保留原 ZIP 源码；`v0.1.1` 对应修复版。后续变更通过提交、CHANGELOG 和版本标签记录。v0.1.0 有上述接入缺陷，保留用于溯源，不建议部署。
+当前 `main` 为 0.1.2。历史标签 `v0.1.0`、`v0.1.1` 保留溯源，不会改写；旧版草稿附件不包含 0.1.2 修复。本次只更新源码，不正式发布 Release 或提交插件市场。
 
-首次 GitHub Release 使用 v0.1.1 草稿，附插件 ZIP 和 SHA256；真实 QQ 验证通过后再正式发布。可通过仓库地址安装；首次部署建议使用已核对的 ZIP，并保持预览模式。
+0.1.2 完成修复整理后冻结功能开发，进入日常运行观察。现有配置、v1 状态文件和去重键格式保持兼容。
 
-## 真实 QQ 验收（待执行）
+## 真实 QQ 验收（2026-12-01）
 
-1. 备份已有桥接插件及它的 `plugin_data`，安装 v0.1.1，保持 `dry_run=true`。
-2. 在配置的主人私聊发送 `/bilimemo status` 和 `/bilimemo preview`，确认两端插件可访问且预览正确。
-3. 关闭 `dry_run`，手动同步一条，在 Mnemosyne 管理界面确认记录、日期和会话归属。
-4. 再次同步、重启后再同步，确认同一记录没有重复。
-5. 让 BiliBot 保存另一条合格视频经历，在主人正常聊天时触发自动同步，随后验证记忆可召回。自动检查受间隔限制；测试时可设为最短 5 分钟，结束后恢复 60 分钟。
+在上述版本组合下，已验证：
 
-离线测试使用模拟事件和写入接口；它们无法证明真实 Embedding、向量数据库、QQ 路由和记忆召回已经成功。
+- 主人私聊预览、单条手动同步及新视频在普通聊天时自动增量同步。
+- Chroma 中新增观看经历的人格、主人会话归属及字段内容；重复同步、进程重启和插件重载后没有重复写入。
+- Mnemosyne 关键词搜索返回记忆，普通 QQ 回答包含相应观看感想。因搜索先于普通聊天，这不是完全隔离的向量召回因果实验。
+- 自动同步钩子额外阻塞聊天约 135.2 ms，写入入口耗时 132.1 ms；仅一次样本，不能代表平均值或长尾。
+- Resource Awareness 0.2.2 同时启用且覆盖该主人会话，未观察到冲突；其记忆写入关闭，未测试两个插件同时写入。
+
+群聊、其他会话、非管理员、并发、未知结果、明确失败、人工重试和状态损坏通过隔离模拟验证，没有在生产故意制造崩溃、数据库失败或损坏真实状态文件。另有 3 项已安装人格解析函数契约测试，以及覆盖 5 种损坏输入的隔离测试；这些现场辅助测试未作为运行代码安装。
+
+直写链路每条新内容请求一次 Embedding，不经过 LLM 总结；未独立审计供应商请求次数、token 或费用。隐私正则是保守筛选，不能替代对实际候选的检查。其他声明支持的平台尚未进行同等现场验收。
+
+## 0.1.2 修复与升级
+
+修复标题内含书名号时被截断的问题。BiliBot MemoryAPI 正文若未提供心情，保留“未记录”，不会从内部数据库补填或推测。
+
+升级仅替换插件源码，保留原配置和 `plugin_data/astrbot_plugin_bilimemo_bridge/sync_state.json`。现场运行配置为 `dry_run=false`、`auto_on_chat=true`、间隔 60 分钟、每次最多一条；这是完成预览验收后的配置，不会写入安装默认值。
+
+需要暂停时关闭 `auto_on_chat` 并重载插件。回滚时正常退出 AstrBot，将本插件移至插件目录之外，保留配置和去重状态；不要覆盖或删除 BiliBot、Mnemosyne 数据，也不要恢复历史记忆。如果要恢复验收前的工具配置，将 Mnemosyne 的 `enable_llm_memory_tool` 还原为原值。
 
 ## 许可证
 

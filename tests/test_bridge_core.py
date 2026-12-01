@@ -22,6 +22,18 @@ class BridgeCoreTests(unittest.TestCase):
         self.assertIn("英国乡村Vlog", x.content)
         self.assertIn("不应直接推断为长期稳定喜好", x.content)
 
+    def test_preserves_nested_book_quotes_in_video_title(self):
+        title = "让 AI 体验《囚徒困境》会怎样？"
+        record = {**BASE, "text": BASE["text"].replace("英国乡村Vlog", title)}
+        entry = candidate_from_memory(record, owner_umo="xx", now=NOW)
+        self.assertEqual(entry.title, title)
+        self.assertIn(title, entry.content)
+
+    def test_missing_mood_is_not_invented(self):
+        record = {**BASE, "text": BASE["text"].replace("心情:平静 ", "")}
+        entry = candidate_from_memory(record, owner_umo="xx", now=NOW)
+        self.assertEqual(entry.mood, "未记录")
+
     def test_filters_out_low_score_and_non_video_and_private(self):
         low = {**BASE, "text": BASE["text"].replace("7.5/10", "5/10")}
         self.assertIsNone(candidate_from_memory(low, owner_umo="xx", now=NOW))

@@ -192,7 +192,7 @@ class BiliMemoBridge(Star):
         except Exception as exc:
             integration = str(exc)
         yield event.plain_result(
-            f"BiliMemo v0.1.1｜{integration}\n"
+            f"BiliMemo v0.1.2｜{integration}\n"
             f"状态文件：{'损坏或版本未知，同步已暂停' if self._state.get('blocked') else '正常'}\n"
             f"预览模式：{'是' if self.config.get('dry_run', True) else '否'}；"
             f"聊天自动同步：{'开启' if self.config.get('auto_on_chat', True) else '关闭'}\n"
